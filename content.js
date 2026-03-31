@@ -193,12 +193,129 @@ let collectMeta = (currentPage) => {
     }
 }
 
+let isSpotifyAlbumResponse = (jsonData) => {
+    return jsonData
+        && typeof jsonData === 'object'
+        && Array.isArray(jsonData.artists)
+        && jsonData.tracks
+        && Array.isArray(jsonData.tracks.items)
+        && typeof jsonData.name === 'string'
+        && typeof jsonData.album_type === 'string';
+}
+
+let getSpotifyAlbumResponse = () => {
+    let codeBlocks = Array.from(document.querySelectorAll('pre'));
+    for (let block of codeBlocks) {
+        try {
+            let jsonData = JSON.parse(block.textContent);
+            if (isSpotifyAlbumResponse(jsonData)) return jsonData;
+        } catch (err) { }
+    }
+    throw new Error('Spotify album response sample not found on this page.');
+}
+
+let normalizeSpotifyLabelCandidate = (text) => {
+    if (!text) return '';
+
+    return text
+        .replace(/\s+/g, ' ')
+        .replace(/^[,;:.\- ]+|[,;:.\- ]+$/g, '')
+        .replace(/^["'([{]+|["'\])}]+$/g, '')
+        .replace(/\bAll rights reserved\b.*$/i, '')
+        .trim();
+}
+
+let getSpotifyLabelCandidatesFromCopyright = (text) => {
+    if (!text) return [];
+
+    let baseText = text
+        .replace(/\s+/g, ' ')
+        .replace(/^(?:[©℗]\s*)?(?:\d{4}(?:-\d{4})?\s+)?/u, '')
+        .trim();
+
+    if (!baseText) return [];
+
+    let candidates = [];
+    let pushCandidate = (candidate) => {
+        let normalizedCandidate = normalizeSpotifyLabelCandidate(candidate);
+        if (normalizedCandidate) candidates.push(normalizedCandidate);
+    };
+
+    if (/\bself[- ]released\b/i.test(baseText)) pushCandidate('Self-Released');
+
+    let matchVia = baseText.match(/\bvia\s+([^,;]+)/i);
+    if (matchVia) pushCandidate(matchVia[1]);
+
+    let matchExclusiveLicense = baseText.match(/(.+?)(?:,|;)?\s+under exclusive license to\s+([^,;]+)/i);
+    if (matchExclusiveLicense) {
+        pushCandidate(matchExclusiveLicense[1]);
+        pushCandidate(matchExclusiveLicense[2]);
+    }
+
+    let matchLicensedTo = baseText.match(/(.+?)(?:,|;)?\s+(?:exclusively\s+)?licensed to\s+([^,;]+)/i);
+    if (matchLicensedTo) {
+        pushCandidate(matchLicensedTo[1]);
+        pushCandidate(matchLicensedTo[2]);
+    }
+
+    let matchDistributedBy = baseText.match(/(.+?)(?:,|;)?\s+(?:marketed and |manufactured and )?distributed by\s+([^,;]+)/i);
+    if (matchDistributedBy) {
+        pushCandidate(matchDistributedBy[1]);
+        pushCandidate(matchDistributedBy[2]);
+    }
+
+    let matchCourtesyOf = baseText.match(/(.+?)(?:,|;)?\s+courtesy of\s+([^,;]+)/i);
+    if (matchCourtesyOf) {
+        pushCandidate(matchCourtesyOf[1]);
+        pushCandidate(matchCourtesyOf[2]);
+    }
+
+    let matchDivisionOf = baseText.match(/(.+?)(?:,|;)?\s+a division of\s+([^,;]+)/i);
+    if (matchDivisionOf) {
+        pushCandidate(matchDivisionOf[1]);
+        pushCandidate(matchDivisionOf[2]);
+    }
+
+    pushCandidate(baseText);
+
+    return Array.from(new Set(candidates));
+}
+
+let isSpotifyArtistLikeLabel = (candidate, artists = []) => {
+    if (!candidate || !artists.length) return false;
+
+    let normalizeName = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    let normalizedCandidate = normalizeName(candidate);
+    if (!normalizedCandidate) return false;
+
+    return artists.some(artist => normalizeName(artist.name || artist) === normalizedCandidate);
+}
+
+let parseSpotifyCopyrightHolder = (text, artists = []) => {
+    let candidates = getSpotifyLabelCandidatesFromCopyright(text);
+    for (let candidate of candidates) {
+        if (!isSpotifyArtistLikeLabel(candidate, artists)) return candidate;
+    }
+    return candidates[0] || '';
+}
+
+let getSpotifyLabel = (jsonData) => {
+    if (jsonData.label && jsonData.label.trim()) return jsonData.label.trim();
+
+    if (!Array.isArray(jsonData.copyrights)) return '';
+
+    let preferredTypes = ['P', 'C'];
+    for (let type of preferredTypes) {
+        let copyrightItem = jsonData.copyrights.find(item => item && item.type === type && item.text);
+        if (copyrightItem) return parseSpotifyCopyrightHolder(copyrightItem.text, jsonData.artists);
+    }
+
+    let fallbackItem = jsonData.copyrights.find(item => item && item.text);
+    return fallbackItem ? parseSpotifyCopyrightHolder(fallbackItem.text, jsonData.artists) : '';
+}
+
 let collectSpotifyMeta = () => {
-    // 用 class select 的话会是 document.querySelector('pre.sc-42df6821-0.cFFVtY').innerHTML
-    // 但这个 class name 看起来像是加密或者随机生成的，不知道以后会不会变
-    let htmlString = document.querySelectorAll('pre')[1].innerHTML;
-    let jsonString = htmlString.replace(/<[^>]*>/g, '');
-    let jsonData = JSON.parse(jsonString);
+    let jsonData = getSpotifyAlbumResponse();
     let tracks = jsonData.tracks.items.map(item => `${item.track_number} ${item.name}`).join('\n');
     let albumType = jsonData.album_type;
     
@@ -221,7 +338,7 @@ let collectSpotifyMeta = () => {
         'releaseType': releaseType,
         'media': 'Digital',
         'date': jsonData.release_date,
-        'label': jsonData.label,
+        'label': getSpotifyLabel(jsonData),
         'numberOfDiscs': "1",
         'tracks': tracks,
         'isrc': "",
