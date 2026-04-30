@@ -1,5 +1,5 @@
 ## Introduction
-支持通过 Spotify/网易云音乐/Discogs/Bandcamp 快速录入音乐条目。
+支持通过 Spotify/网易云音乐/Discogs/Bandcamp/Rate Your Music 快速录入音乐条目。
 
 在以下两个项目的基础上，增加了通过 Spotify 添加音乐条目的功能：
 - https://github.com/Sneexy/DoubanAddCloudMusicHelper
@@ -7,13 +7,14 @@
 
 ## Usage
 
-1. 在本页面点击 Code -> Download ZIP，下载 zip 文件到本地并解压，在 Chrome 浏览器中加载解压后的插件
-2. 在 Spotify 客户端中点击分享，复制 Album Link
-3. 访问 Spotify for Developers 并登录：https://developer.spotify.com/documentation/web-api/reference/get-an-album
-4. 在 id 中输入 album id，例如：`https://open.spotify.com/album/449cSwxW2mczsRKAV8BetQ?si=cCZ287s4SD6seUCIFXLEEA` 中的 `449cSwxW2mczsRKAV8BetQ`
-5. 点击 Try it，等待下方 RESPONSE SAMPLE 更新
-6. 点击左上角的 Collect
-7. 跳转到豆瓣音乐，检查信息填写有无错误，进入下一步，手动上传图片
+1. 在本页面点击 Code -> Download ZIP，下载 zip 文件到本地并解压
+2. 在 Chrome 浏览器中加载解压后的插件，或在 Firefox 中通过 `about:debugging` -> `This Firefox` -> `Load Temporary Add-on...` 选择本目录下的 `manifest.json`
+3. 在 Spotify 客户端中点击分享，复制 Album Link
+4. 访问 Spotify for Developers 并登录：https://developer.spotify.com/documentation/web-api/reference/get-an-album
+5. 在 id 中输入 album id，例如：`https://open.spotify.com/album/449cSwxW2mczsRKAV8BetQ?si=cCZ287s4SD6seUCIFXLEEA` 中的 `449cSwxW2mczsRKAV8BetQ`
+6. 点击 Try it，等待下方 RESPONSE SAMPLE 更新
+7. 点击左上角的 Collect
+8. 跳转到豆瓣音乐，检查信息填写有无错误，进入下一步，手动上传图片
 
 ![image](https://github.com/NOISEMOON/DoubanMusicCollector/assets/5170675/366ab630-24b5-4995-8fe8-23a44425fafe)
 
@@ -22,6 +23,9 @@
 - douban: https://www.douban.com/people/69377706/
 
 ## Updates
+### 2026-04-30
+- 增加了 Manifest V3 在 Firefox 下的后台兼容配置
+- 增加了 Rate Your Music release 页面解析支持
 ### 2025-07-18
 - 修复了 discogs 解析报错，无法跳转的问题
 ### 2024-07-12

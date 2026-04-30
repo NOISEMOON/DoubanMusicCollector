@@ -20,6 +20,7 @@ let getCurrentPage = () => {
         case '163':
         case 'spotify':
         case 'apple':
+        case 'rateyourmusic':
             page = site;
             break;
     }
@@ -28,6 +29,87 @@ let getCurrentPage = () => {
 }
 
 const localStorageId = 'DoubanListingMetadata'
+const browserStorage = browser.storage && browser.storage.local ? browser.storage.local : null;
+const doubanCollectTokenParam = 'douban-music-collector';
+const collectQueueStorageKey = `${doubanCollectTokenParam}:queue`;
+
+let createCollectToken = () => {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+let buildDoubanCollectUrl = (token) => {
+    return `https://music.douban.com/new_subject?${doubanCollectTokenParam}=${encodeURIComponent(token)}`;
+}
+
+let getDoubanCollectToken = () => {
+    let search = window.location.search || '';
+    let searchMatch = search.match(new RegExp(`${doubanCollectTokenParam}=([^&]+)`));
+    if (searchMatch) return decodeURIComponent(searchMatch[1]);
+
+    let hash = window.location.hash || '';
+    let match = hash.match(new RegExp(`${doubanCollectTokenParam}=([^&]+)`));
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
+let getCollectStorageKey = (token) => {
+    return `${doubanCollectTokenParam}:${token}`;
+}
+
+let isDoubanNewSubjectPage = () => {
+    return window.location.hostname === 'music.douban.com' && window.location.pathname === '/new_subject';
+}
+
+let waitForElement = async (selector, attempts = 40, intervalMs = 250) => {
+    for (let i = 0; i < attempts; i++) {
+        let element = document.querySelector(selector);
+        if (element) return element;
+        await new Promise(resolve => setTimeout(resolve, intervalMs));
+    }
+    return null;
+}
+
+let storeCollectMeta = async (token, meta) => {
+    if (!browserStorage) return false;
+
+    let storedQueue = await browserStorage.get(collectQueueStorageKey);
+    let queue = Array.isArray(storedQueue[collectQueueStorageKey]) ? storedQueue[collectQueueStorageKey] : [];
+    queue.push(token);
+
+    await browserStorage.set({
+        [getCollectStorageKey(token)]: meta,
+        [collectQueueStorageKey]: queue
+    });
+    return true;
+}
+
+let consumeCollectMeta = async (token) => {
+    if (!browserStorage) return null;
+
+    let storageKey = getCollectStorageKey(token);
+    let stored = await browserStorage.get([storageKey, collectQueueStorageKey]);
+    let meta = stored[storageKey] || null;
+
+    if (meta) {
+        let queue = Array.isArray(stored[collectQueueStorageKey]) ? stored[collectQueueStorageKey] : [];
+        await browserStorage.set({
+            [collectQueueStorageKey]: queue.filter(queuedToken => queuedToken !== token)
+        });
+        await browserStorage.remove(storageKey);
+    }
+
+    return meta;
+}
+
+let consumeNextCollectMeta = async () => {
+    if (!browserStorage) return null;
+
+    let stored = await browserStorage.get(collectQueueStorageKey);
+    let queue = Array.isArray(stored[collectQueueStorageKey]) ? stored[collectQueueStorageKey] : [];
+    let nextToken = queue[0];
+
+    if (!nextToken) return null;
+    return consumeCollectMeta(nextToken);
+}
 
 // ====== Douban ====== 
 
@@ -37,35 +119,36 @@ let fillDropdown = (dropdown, value, valueIndexMap) => {
     if (i || i == 0) dropdown.getElementsByClassName('options')[0].getElementsByClassName('sub')[i].click();
 }
 
+let setFieldValue = (element, value) => {
+    if (!element) return;
+
+    element.value = value == null ? '' : value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 // douban listing page 1
 let fillDouban1 = (meta, click = false) => {
     console.log('sne,fillDouban1');
     console.log('sne,fillDouban1,meta', meta);
 
-    document.getElementById('p_title').value = meta['album']; // album
-    let button;
-    if (meta['barcode']) {
-        console.log('have barcode');
-        document.getElementById('uid').value = meta['barcode']; //barcode
-        button = document.getElementsByClassName('submit')[0];
-    } else {
-        button = document.getElementsByClassName('btn-link')[0];
-    }
+    setFieldValue(document.getElementById('p_title'), meta['album']); // album
+    let button = document.getElementsByClassName('btn-link')[0];
     if (click) button.click();  //TODO: 保留，为了看log暂时注释
 }
 
 // douban listing page 2
 let fillDouban2 = (meta, click = false) => {
-    document.getElementsByClassName('item basic')[0].getElementsByClassName('input_basic modified')[0].value = meta['album'];
-    document.getElementsByClassName('item basic')[1].getElementsByClassName('datepicker input_basic hasDatepicker')[0].value = meta['date'];
-    document.getElementsByClassName('item basic')[2].getElementsByClassName('input_basic')[0].value = meta['label'];
-    document.getElementsByClassName('item basic')[3].getElementsByClassName('input_basic')[0].value = meta['numberOfDiscs'];
-    document.getElementsByClassName('item basic')[4].getElementsByClassName('input_basic')[0].value = meta['isrc'];
-    document.getElementsByClassName('item list')[0].getElementsByClassName('input_basic')[0].value = meta['albumAltName'];
+    setFieldValue(document.getElementsByClassName('item basic')[0].getElementsByClassName('input_basic modified')[0], meta['album']);
+    setFieldValue(document.getElementsByClassName('item basic')[1].getElementsByClassName('datepicker input_basic hasDatepicker')[0], meta['date']);
+    setFieldValue(document.getElementsByClassName('item basic')[2].getElementsByClassName('input_basic')[0], meta['label']);
+    setFieldValue(document.getElementsByClassName('item basic')[3].getElementsByClassName('input_basic')[0], meta['numberOfDiscs']);
+    setFieldValue(document.getElementsByClassName('item basic')[4].getElementsByClassName('input_basic')[0], meta['isrc']);
+    setFieldValue(document.getElementsByClassName('item list')[0].getElementsByClassName('input_basic')[0], meta['albumAltName']);
 
     if (meta['artists']) {  //TODO: more than 3 artists
         for (let i = 0; i < Math.min(3, meta['artists'].length); i++) {
-            document.getElementsByClassName('item list musicians')[0].getElementsByClassName('input_basic')[i].value = meta['artists'][i];
+            setFieldValue(document.getElementsByClassName('item list musicians')[0].getElementsByClassName('input_basic')[i], meta['artists'][i]);
         }
     }
     // items= // TODO
@@ -105,9 +188,9 @@ let fillDouban2 = (meta, click = false) => {
             'Cassette': 2,
             'Vinyl': 3
         });
-    document.getElementsByClassName('item text section')[0].getElementsByClassName('textarea_basic')[0].value = meta['tracks'];
-    document.getElementsByClassName('item text section')[1].getElementsByClassName('textarea_basic')[0].value = meta['description'];
-    document.getElementsByClassName('item text section')[2].getElementsByClassName('textarea_basic')[0].value = meta['reference'];
+    setFieldValue(document.getElementsByClassName('item text section')[0].getElementsByClassName('textarea_basic')[0], meta['tracks']);
+    setFieldValue(document.getElementsByClassName('item text section')[1].getElementsByClassName('textarea_basic')[0], meta['description']);
+    setFieldValue(document.getElementsByClassName('item text section')[2].getElementsByClassName('textarea_basic')[0], meta['reference']);
 
     if (click) document.getElementsByClassName('submit')[0].click();
 }
@@ -127,17 +210,37 @@ let createButton = (currentPage) => {
     var button = document.createElement("Button");
     button.innerHTML = "Collect";
     button.style = "top:0;left:0;position:absolute;z-index:9999";
-    button.onclick = function () {
+    button.onclick = async function () {
         // 收集数据
         let meta = collectMeta(currentPage); // todo:✓
         console.log('sne,browser', browser);//TODO: del test
         console.log('sne,meta', meta); //TODO: del test
+        let token = createCollectToken();
         // 把数据发到新页面
         browser.runtime.sendMessage({ page: currentPage, meta: JSON.stringify(meta) });
+        await storeCollectMeta(token, meta);
         // 跳转到新的页面 
-        window.open("https://music.douban.com/new_subject");
+        window.open(buildDoubanCollectUrl(token));
     };
     document.body.appendChild(button);
+}
+
+let hydrateDoubanCollectPage = async (currentPage) => {
+    if (!isDoubanNewSubjectPage()) return;
+
+    let token = getDoubanCollectToken();
+    let meta = token ? await consumeCollectMeta(token) : await consumeNextCollectMeta();
+    if (!meta) return;
+
+    let titleInput = await waitForElement('#p_title');
+    if (!titleInput) return;
+
+    fillDouban1(meta, true);
+    localStorage.setItem(localStorageId, JSON.stringify(meta));
+
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, document.title, window.location.pathname);
+    }
 }
 
 let formatDate = (dateStr) => {
@@ -188,9 +291,299 @@ let collectMeta = (currentPage) => {
             return collectAppleMeta();
         case "spotify":
             return collectSpotifyMeta();
+        case "rateyourmusic":
+            return collectRateYourMusicMeta();
         default:
             return null
     }
+}
+
+let mapRateYourMusicGenre = (genreText) => {
+    if (!genreText) return '';
+
+    let genre = genreText.toLowerCase();
+    let genreKeywordMap = [
+        ['Rap', ['hip hop', 'hip-hop', 'rap', 'trap', 'drill', 'grime']],
+        ['Electronic', ['electronic', 'house', 'techno', 'ambient', 'idm', 'trance', 'dance', 'synth', 'industrial']],
+        ['Rock', ['rock', 'metal', 'punk', 'shoegaze', 'grunge', 'emo', 'hardcore']],
+        ['FunkSoulRnB', ['r&b', 'rhythm and blues', 'soul', 'funk', 'disco']],
+        ['Pop', ['pop']],
+        ['Jazz', ['jazz']],
+        ['Classical', ['classical', 'orchestral', 'opera', 'chamber']],
+        ['Folk', ['folk', 'country', 'bluegrass', 'singer-songwriter', 'americana']],
+        ['Latin', ['latin', 'salsa', 'reggaeton', 'bossa nova']],
+        ['Reggae', ['reggae', 'dub', 'ska', 'dancehall']],
+        ['Blues', ['blues']],
+        ['World', ['world', 'afrobeat', 'flamenco', 'fado']],
+        ['Soundtrack', ['soundtrack', 'score']],
+        ['EasyListening', ['easy listening', 'lounge', 'new age']]
+    ];
+
+    for (let [mappedGenre, keywords] of genreKeywordMap) {
+        if (keywords.some(keyword => genre.includes(keyword))) return mappedGenre;
+    }
+
+    return '';
+}
+
+let normalizeRateYourMusicText = (text) => {
+    return (text || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+let normalizeRateYourMusicArtistName = (text) => {
+    let normalizedText = normalizeRateYourMusicText(text);
+    if (!normalizedText) return '';
+
+    return normalizedText
+        .replace(/\s+\[[^\]]+\]\s*$/g, '')
+        .trim();
+}
+
+let getRateYourMusicInfoMap = () => {
+    let infoMap = {};
+    let rows = Array.from(document.querySelectorAll('table tr'));
+
+    for (let row of rows) {
+        let cells = Array.from(row.children || []);
+        if (cells.length < 2) continue;
+
+        let key = normalizeRateYourMusicText(cells[0].textContent);
+        let value = normalizeRateYourMusicText(cells[1].textContent);
+
+        if (key && value && !infoMap[key]) infoMap[key] = value;
+    }
+
+    return infoMap;
+}
+
+let getRateYourMusicAlbumTitle = (infoMap) => {
+    let titleCandidates = [
+        (document.querySelector('meta[property="og:title"]') || {}).content,
+        document.title,
+        (document.querySelector('h1') || {}).textContent
+    ];
+
+    for (let title of titleCandidates) {
+        let normalizedTitle = normalizeRateYourMusicText(title);
+        if (!normalizedTitle) continue;
+
+        normalizedTitle = normalizedTitle
+            .replace(/\s+\[Album\d+\].*$/, '')
+            .replace(/\s+\((?:Album|EP|Single|Compilation)[^)]*\).*$/i, '')
+            .replace(/\s+by\s+.+$/i, '')
+            .replace(/\s*:\s+Reviews?.*$/i, '')
+            .trim();
+
+        if (normalizedTitle && normalizedTitle !== infoMap['Artist']) return normalizedTitle;
+    }
+
+    return '';
+}
+
+let parseRateYourMusicTracks = (trackSectionText) => {
+    if (!trackSectionText) return '';
+
+    let trackLines = [];
+    let lines = trackSectionText.split('\n').map(line => line.trim()).filter(line => line);
+
+    for (let line of lines) {
+        if (/^Track listing$/i.test(line) || /^Show track credits$/i.test(line) || /^Total length:/i.test(line)) continue;
+        if (/^Image:/i.test(line) || /^\d+(?:\.\d+)?k?$/i.test(line)) continue;
+
+        let match = line.match(/^([A-Z]?\d+(?:\.\d+)?)\s+(.+?)\s*(?:lyrics)?\s+(\d{1,2}:\d{2})(?:\s*)$/);
+        if (match) trackLines.push(`${match[1]} ${match[2].trim()}`);
+    }
+
+    return trackLines.join('\n');
+}
+
+let parseRateYourMusicTrackLine = (text) => {
+    let normalizedText = normalizeRateYourMusicText(text);
+    if (!normalizedText || /^Track listing$/i.test(normalizedText) || /^Show track credits$/i.test(normalizedText) || /^Total length:/i.test(normalizedText)) return null;
+
+    let match = normalizedText.match(/^([A-Z]?\d+(?:\.\d+)?)\s+(.+)$/i);
+    if (!match) return null;
+
+    let title = match[2]
+        .replace(/\s+\[?lyrics\]?/ig, '')
+        .replace(/\s+\d{1,2}:\d{2}.*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (!title) return null;
+    return `${match[1]} ${title}`;
+}
+
+let normalizeRateYourMusicTrackLines = (trackLines) => {
+    let bestTrackTitleByNumber = {};
+
+    for (let line of trackLines) {
+        let match = line.match(/^([A-Z]?\d+(?:\.\d+)?)\s+(.+)$/);
+        if (!match) continue;
+
+        let trackNumber = match[1];
+        let trackTitle = match[2].trim();
+        let existingTitle = bestTrackTitleByNumber[trackNumber];
+
+        if (!existingTitle || trackTitle.length < existingTitle.length) {
+            bestTrackTitleByNumber[trackNumber] = trackTitle;
+        }
+    }
+
+    return Object.entries(bestTrackTitleByNumber)
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([trackNumber, trackTitle]) => `${trackNumber} ${trackTitle}`)
+        .join('\n');
+}
+
+let getRateYourMusicTracksFromDom = () => {
+    let trackHeading = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5'))
+        .find((element) => normalizeRateYourMusicText(element.textContent) === 'Track listing');
+
+    let trackLines = [];
+    if (trackHeading) {
+        let walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, null);
+        let foundHeading = false;
+        let currentNode = walker.currentNode;
+
+        while (currentNode) {
+            if (currentNode === trackHeading) {
+                foundHeading = true;
+            } else if (foundHeading) {
+                if (/^H[1-6]$/.test(currentNode.tagName)) break;
+
+                let parsedTrack = parseRateYourMusicTrackLine(currentNode.textContent);
+                if (parsedTrack) trackLines.push(parsedTrack);
+            }
+            currentNode = walker.nextNode();
+        }
+    }
+
+    if (!trackLines.length) {
+        let fallbackNodes = Array.from(document.querySelectorAll('li, tr, div, p, span, a'));
+        for (let node of fallbackNodes) {
+            let parsedTrack = parseRateYourMusicTrackLine(node.textContent);
+            if (parsedTrack) trackLines.push(parsedTrack);
+        }
+    }
+
+    return normalizeRateYourMusicTrackLines(Array.from(new Set(trackLines)));
+}
+
+let getRateYourMusicImageUrl = () => {
+    let imageCandidates = [
+        (document.querySelector('meta[property="og:image"]') || {}).content,
+        (document.querySelector('img[alt*="Cover art"]') || {}).src,
+        (document.querySelector('img') || {}).src
+    ];
+
+    return imageCandidates.find((candidate) => typeof candidate === 'string' && /^https?:\/\//.test(candidate)) || null;
+}
+
+let parseRateYourMusicIssueDetails = (text) => {
+    let defaultIssue = { media: 'Digital', label: 'Self-Released', barcode: null };
+    if (!text) return defaultIssue;
+
+    let sectionMatch = text.match(/(?:^|\n)Issues\s*\n([\s\S]*?)(?:\nCredits\b|\nCatalog\b|\nRate\/Catalog\b|\nLists\b|\nContributions\b|$)/i);
+    if (!sectionMatch) return defaultIssue;
+
+    let lines = sectionMatch[1]
+        .split('\n')
+        .map(line => line.replace(/\s+/g, ' ').trim())
+        .filter(line => line);
+
+    let detailLine = '';
+    for (let line of lines) {
+        if (/^Release view\b/i.test(line) || /^\d+\s+Issues?$/i.test(line)) continue;
+        if (/^\d{4}\s+/.test(line)) {
+            detailLine = line.replace(/\s+Image:.*$/, '').trim();
+            break;
+        }
+    }
+
+    if (!detailLine) return defaultIssue;
+
+    let mediaCandidates = [
+        'Lossless Digital',
+        'Digital File',
+        'Vinyl LP',
+        'Enhanced CD',
+        'Streaming',
+        'Cassette',
+        'CD',
+        'Vinyl'
+    ];
+
+    let matchedMedia = mediaCandidates.find(candidate => detailLine.includes(candidate)) || '';
+    let normalizedMedia = 'Digital';
+    if (matchedMedia.includes('Vinyl')) normalizedMedia = 'Vinyl';
+    else if (matchedMedia.includes('Cassette')) normalizedMedia = 'Cassette';
+    else if (matchedMedia.includes('CD')) normalizedMedia = 'CD';
+
+    let afterYear = detailLine.replace(/^\d{4}\s+/, '');
+    let remainder = afterYear;
+    if (matchedMedia) {
+        let mediaIndex = afterYear.indexOf(matchedMedia);
+        remainder = mediaIndex >= 0 ? afterYear.slice(mediaIndex + matchedMedia.length).trim() : afterYear;
+    }
+
+    let label = remainder;
+    let barcode = null;
+    if (remainder.includes('/')) {
+        let parts = remainder.split('/');
+        label = parts[0].trim();
+        barcode = parts.slice(1).join('/').trim() || null;
+    }
+
+    if (!label) label = 'Self-Released';
+
+    return {
+        media: normalizedMedia,
+        label,
+        barcode
+    };
+}
+
+let collectRateYourMusicMeta = () => {
+    let pageText = document.body.innerText.replace(/\u00a0/g, ' ');
+    let infoMap = getRateYourMusicInfoMap();
+    let issueDetails = parseRateYourMusicIssueDetails(pageText);
+    let rawGenreMatch = pageText.match(/(?:^|\n)Genres\s+([^\n]+)/i);
+    let rawGenre = normalizeRateYourMusicText(infoMap['Genres'] || (rawGenreMatch ? rawGenreMatch[1] : ''));
+    let releaseTypeText = normalizeRateYourMusicText(infoMap['Type'] || ((pageText.match(/(?:^|\n)Type\s+([^\n]+)/i) || [])[1] || ''));
+    let trackSectionMatch = pageText.match(/(?:^|\n)Track listing\s*\n([\s\S]*?)(?:\nIssues\b|\nRate\/Catalog\b|\nCredits\b|\nCatalog\b|\nLists\b|\nContributions\b|$)/i);
+    let descriptionParts = [];
+    let albumTitle = getRateYourMusicAlbumTitle(infoMap);
+
+    if (rawGenre) descriptionParts.push(`Genres: ${rawGenre}`);
+
+    let releaseTypeMap = {
+        'Album': 'Album',
+        'Single': 'Single',
+        'EP': 'EP',
+        'Compilation': 'Compilation'
+    };
+
+    let tracks = getRateYourMusicTracksFromDom() || parseRateYourMusicTracks(trackSectionMatch ? trackSectionMatch[1] : '');
+
+    return {
+        'url': document.URL,
+        'album': albumTitle,
+        'barcode': issueDetails.barcode,
+        'albumAltName': null,
+        'artists': [normalizeRateYourMusicArtistName(infoMap['Artist'] || ((pageText.match(/(?:^|\n)Artist\s+([^\n]+)/i) || [])[1] || ((pageText.match(/(?:^|\n)By\s+([^\n]+)/i) || [])[1] || '')))].filter(Boolean),
+        'genre': mapRateYourMusicGenre(rawGenre),
+        'releaseType': releaseTypeMap[releaseTypeText] || 'Album',
+        'media': issueDetails.media,
+        'date': formatDate(normalizeRateYourMusicText(infoMap['Released'] || ((pageText.match(/(?:^|\n)Released\s+([^\n]+)/i) || [])[1] || ''))),
+        'label': issueDetails.label,
+        'numberOfDiscs': "1",
+        'isrc': "",
+        'tracks': tracks,
+        'description': descriptionParts.join('\n'),
+        'imgUrl': getRateYourMusicImageUrl(),
+        'reference': document.URL
+    };
 }
 
 let isSpotifyAlbumResponse = (jsonData) => {
@@ -765,6 +1158,7 @@ switch (currentPage) {
     case 'apple':
     case '163':
     case 'spotify':
+    case 'rateyourmusic':
         // case 'soundcloud':
         createButton(currentPage);
     case 'douban-1':
@@ -788,6 +1182,10 @@ browser.runtime.onMessage.addListener(message => {
         }
     }
 
+});
+
+hydrateDoubanCollectPage(currentPage).catch((error) => {
+    console.log('Failed to hydrate Douban collect page.', error);
 });
 
 // autofill douban-2 if meta is stored to localStorage
