@@ -209,7 +209,7 @@ let fillDouban3 = (meta, click = false) => { // TODO: auto-select image
 let createButton = (currentPage) => {
     var button = document.createElement("Button");
     button.textContent = "Collect";
-    button.style = "top:0;left:0;position:absolute;z-index:9999";
+    button.style = "top:0;left:0;position:fixed;z-index:9999";
     button.onclick = async function () {
         try {
             let meta = collectMeta(currentPage);
