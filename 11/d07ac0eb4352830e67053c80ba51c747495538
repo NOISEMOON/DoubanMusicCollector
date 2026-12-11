@@ -1,0 +1,19 @@
+content.js
+  s_48f718d5ac124a::t_e22610130d8e3f 212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "11d07ac0eb4352830e67053c80ba51c747495538",
+  "prompts": {},
+  "sessions": {
+    "s_48f718d5ac124a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262c3-87df-7f20-97db-d155f9060f6a",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "superweak <araell@outlook.com>"
+    }
+  }
+}
