@@ -1,0 +1,22 @@
+README.md
+  s_48f718d5ac124a::t_38fc1be15d5753 15,19
+  s_48f718d5ac124a::t_44db4709b23381 20
+content.js
+  s_48f718d5ac124a::t_15da34db649abc 211,214-225,602-605,608-610,612,614-616,618,735-737,751-752
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "5f4edf522f1dd91d8a47c862c7b13b9612aa7414",
+  "prompts": {},
+  "sessions": {
+    "s_48f718d5ac124a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262c3-87df-7f20-97db-d155f9060f6a",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "superweak <araell@outlook.com>"
+    }
+  }
+}
