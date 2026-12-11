@@ -25,6 +25,8 @@
 - douban: https://www.douban.com/people/69377706/
 
 ## Updates
+### 2026-12-11
+- 适配了新版 Spotify Web API 页面，解决了报错
 ### 2026-04-30
 - 增加了 Manifest V3 在 Firefox 下的后台兼容配置
 - 增加了 Rate Your Music release 页面解析支持
