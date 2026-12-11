@@ -208,19 +208,21 @@ let fillDouban3 = (meta, click = false) => { // TODO: auto-select image
 // 点击collect按钮
 let createButton = (currentPage) => {
     var button = document.createElement("Button");
-    button.innerHTML = "Collect";
+    button.textContent = "Collect";
     button.style = "top:0;left:0;position:absolute;z-index:9999";
     button.onclick = async function () {
-        // 收集数据
-        let meta = collectMeta(currentPage); // todo:✓
-        console.log('sne,browser', browser);//TODO: del test
-        console.log('sne,meta', meta); //TODO: del test
-        let token = createCollectToken();
-        // 把数据发到新页面
-        browser.runtime.sendMessage({ page: currentPage, meta: JSON.stringify(meta) });
-        await storeCollectMeta(token, meta);
-        // 跳转到新的页面 
-        window.open(buildDoubanCollectUrl(token));
+        try {
+            let meta = collectMeta(currentPage);
+            let token = createCollectToken();
+            await browser.runtime.sendMessage({ page: currentPage, meta: JSON.stringify(meta) });
+            await storeCollectMeta(token, meta);
+            window.open(buildDoubanCollectUrl(token));
+        } catch (error) {
+            console.error('Collect failed.');
+            alert(currentPage === 'spotify' && error.message.startsWith('Spotify:')
+                ? error.message.slice(8).trim()
+                : '采集失败，请检查页面和插件后重试。');
+        }
     };
     document.body.appendChild(button);
 }
@@ -597,14 +599,23 @@ let isSpotifyAlbumResponse = (jsonData) => {
 }
 
 let getSpotifyAlbumResponse = () => {
+    let input = Array.from(document.querySelectorAll('input')).find(element =>
+        Array.from(element.labels || []).some(label => /^id\b/i.test(label.textContent.trim()))
+    );
+    let requestedId = input ? input.value.trim() : '';
     let codeBlocks = Array.from(document.querySelectorAll('pre'));
     for (let block of codeBlocks) {
+        let copy = block.cloneNode(true);
+        copy.querySelectorAll('[data-encore-id="visuallyHidden"]').forEach(element => element.remove());
+        let jsonData;
         try {
-            let jsonData = JSON.parse(block.textContent);
-            if (isSpotifyAlbumResponse(jsonData)) return jsonData;
+            jsonData = JSON.parse(copy.textContent);
         } catch (err) { }
+        if (!isSpotifyAlbumResponse(jsonData)) continue;
+        if (requestedId && jsonData.id !== requestedId) continue;
+        return jsonData;
     }
-    throw new Error('Spotify album response sample not found on this page.');
+    throw new Error('Spotify: 未找到与输入 ID 匹配的专辑响应。请先点击 Send request，等待请求成功后再采集。');
 }
 
 let normalizeSpotifyLabelCandidate = (text) => {
@@ -721,8 +732,9 @@ let collectSpotifyMeta = () => {
     }
 
     // Single, EP, Album
-    out = {
-        'url': jsonData.external_urls.spotify,
+    let spotifyUrl = jsonData.external_urls && jsonData.external_urls.spotify || '';
+    let out = {
+        'url': spotifyUrl,
         'album': jsonData.name,
         'barcode': null,
         'albumAltName': null,
@@ -736,8 +748,8 @@ let collectSpotifyMeta = () => {
         'tracks': tracks,
         'isrc': "",
         'description': "",
-        'imgUrl': jsonData.images[0].url,
-        'reference': jsonData.external_urls.spotify
+        'imgUrl': Array.isArray(jsonData.images) && jsonData.images[0] ? jsonData.images[0].url : '',
+        'reference': spotifyUrl
     }
     return out;
 }

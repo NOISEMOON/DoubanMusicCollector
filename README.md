@@ -12,9 +12,11 @@
 3. 在 Spotify 客户端中点击分享，复制 Album Link
 4. 访问 Spotify for Developers 并登录：https://developer.spotify.com/documentation/web-api/reference/get-an-album
 5. 在 id 中输入 album id，例如：`https://open.spotify.com/album/449cSwxW2mczsRKAV8BetQ?si=cCZ287s4SD6seUCIFXLEEA` 中的 `449cSwxW2mczsRKAV8BetQ`
-6. 点击 Try it，等待下方 RESPONSE SAMPLE 更新
+6. 点击 Send request，等待下方 Response 显示与输入 ID 对应的专辑信息
 7. 点击左上角的 Collect
 8. 跳转到豆瓣音乐，检查信息填写有无错误，进入下一步，手动上传图片
+
+更新插件后，请在 Chrome 的扩展程序管理页面重新加载插件，并刷新 Spotify 页面。
 
 ![image](https://github.com/NOISEMOON/DoubanMusicCollector/assets/5170675/366ab630-24b5-4995-8fe8-23a44425fafe)
 
